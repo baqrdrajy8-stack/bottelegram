@@ -1,0 +1,48 @@
+name: Build Android APK
+on:
+  repository_dispatch:
+    types: [build_apk]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+
+    - name: Setup Java JDK
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'zulu'
+        java-version: '17'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Install Cordova
+      run: npm install -g cordova
+
+    - name: Create Project and Process Files
+      run: |
+        cordova create myApp com.custom.app "${{ github.event.client_payload.app_name }}"
+        cd myApp
+        cordova platform add android
+        echo "${{ github.event.client_payload.html_content }}" > www/index.html
+
+    - name: Build APK
+      run: |
+        cd myApp
+        cordova build android --device --release
+
+    - name: Send APK Back to Telegram Bot
+      run: |
+        APK_PATH=$(find myApp/platforms/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+        curl -F chat_id="${{ github.event.client_payload.chat_id }}" \
+             -F document=@"$APK_PATH" \
+             -F caption="🎉 تم بحمد الله تجميع تطبيقك بنجاح! تفضل ملف الـ APK الخاص بك جاهز للتحميل والتثبيت." \
+             https://telegram.org{{ github.event.client_payload.bot_token }}/sendDocument
